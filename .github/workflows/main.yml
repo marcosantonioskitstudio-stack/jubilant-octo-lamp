@@ -1,4 +1,3 @@
-
 name: RDP Windows 10
 
 on:
@@ -14,10 +13,9 @@ jobs:
 
     steps:
       - name: Configurar papel de parede Windows 10
-        shell: powershell
+        shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-
           $wallpaper = "C:\Windows\Web\Wallpaper\Windows\img0.jpg"
 
           if (Test-Path $wallpaper) {
@@ -28,7 +26,6 @@ jobs:
 
               Add-Type @"
           using System.Runtime.InteropServices;
-
           public class Wallpaper {
               [DllImport("user32.dll", CharSet = CharSet.Auto)]
               public static extern int SystemParametersInfo(
@@ -38,7 +35,6 @@ jobs:
           "@
 
               [Wallpaper]::SystemParametersInfo(20, 0, $wallpaper, 3)
-
               Write-Host "Papel de parede configurado."
           }
           else {
@@ -47,99 +43,76 @@ jobs:
 
       - name: Baixar e instalar AnyDesk
         timeout-minutes: 15
-        shell: powershell
+        shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-
           $installer = "$env:TEMP\AnyDesk.exe"
           $installDir = "C:\AnyDesk"
           $ad = "$installDir\AnyDesk.exe"
 
           Write-Host "Baixando AnyDesk..."
-
           Invoke-WebRequest `
             -Uri "https://download.anydesk.com/AnyDesk.exe" `
             -OutFile $installer `
             -TimeoutSec 120
 
-          if (!(Test-Path $installer)) {
-              throw "Falha ao baixar AnyDesk."
-          }
+          if (!(Test-Path $installer)) { throw "Falha ao baixar AnyDesk." }
 
           $signature = Get-AuthenticodeSignature $installer
-
-          if ($signature.Status -ne "Valid") {
-              throw "Assinatura digital inválida."
-          }
+          if ($signature.Status -ne "Valid") { throw "Assinatura digital inválida." }
 
           Write-Host "Instalando AnyDesk..."
-
           $process = Start-Process $installer `
             -ArgumentList "--install `"$installDir`" --start-with-win --silent" `
             -Wait -PassThru
 
-          if ($process.ExitCode -ne 0) {
-              throw "Erro na instalação do AnyDesk."
-          }
+          if ($process.ExitCode -ne 0) { throw "Erro na instalação do AnyDesk." }
 
           for ($i = 0; $i -lt 40 -and !(Test-Path $ad); $i++) {
               Start-Sleep -Seconds 3
           }
 
-          if (!(Test-Path $ad)) {
-              throw "AnyDesk não foi instalado."
-          }
-
+          if (!(Test-Path $ad)) { throw "AnyDesk não foi instalado." }
           Write-Host "AnyDesk instalado com sucesso."
 
       - name: Gerar ID e senha de acesso
         timeout-minutes: 10
-        shell: powershell
+        shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-
           $ad = "C:\AnyDesk\AnyDesk.exe"
 
-          if (!(Test-Path $ad)) {
-              throw "AnyDesk não encontrado."
-          }
+          if (!(Test-Path $ad)) { throw "AnyDesk não encontrado." }
 
           Write-Host "Iniciando AnyDesk..."
-
           Start-Process $ad
           Start-Sleep -Seconds 20
 
           $chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%"
 
+          # Correção: usando Get-Random que funciona perfeitamente no pwsh
           $pw = -join (1..18 | ForEach-Object {
-              $index = [System.Security.Cryptography.RandomNumberGenerator]::GetInt32(0, $chars.Length)
+              $index = Get-Random -Maximum $chars.Length
               $chars[$index]
           })
 
           Write-Host "Configurando senha..."
-
           $pw | & $ad --set-password
 
-          if ($LASTEXITCODE -ne 0) {
-              throw "Falha ao configurar senha."
-          }
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao configurar senha." }
 
           Start-Sleep -Seconds 5
-
           $id = ""
 
           for ($i = 0; $i -lt 15 -and !$id; $i++) {
               $id = (& $ad --get-id | Out-String).Trim()
-
               if (!$id) {
                   Write-Host "Aguardando ID..."
                   Start-Sleep -Seconds 5
               }
           }
 
-          if (!$id) {
-              throw "Não foi possível obter o ID."
-          }
+          if (!$id) { throw "Não foi possível obter o ID." }
 
           Write-Host ""
           Write-Host "======================================"
@@ -161,28 +134,22 @@ jobs:
           "@ | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       - name: Verificar funcionamento
-        shell: powershell
+        shell: pwsh
         run: |
           $ad = "C:\AnyDesk\AnyDesk.exe"
-
-          if (!(Test-Path $ad)) {
-              throw "AnyDesk não encontrado."
-          }
+          if (!(Test-Path $ad)) { throw "AnyDesk não encontrado." }
 
           $process = Get-Process AnyDesk -ErrorAction SilentlyContinue
-
           if (!$process) {
               Write-Host "Tentando iniciar AnyDesk..."
               Start-Process $ad
           }
-
           Write-Host "Verificação concluída."
 
       - name: Manter Windows ativo por 24 horas
-        shell: powershell
+        shell: pwsh
         run: |
           $end = (Get-Date).AddHours(24)
-
           Write-Host "================================"
           Write-Host "RDP WINDOWS INICIADO"
           Write-Host "DURACAO: 24 HORAS"
@@ -190,13 +157,7 @@ jobs:
 
           while ((Get-Date) -lt $end) {
               Start-Sleep -Seconds 60
-
               $remaining = $end - (Get-Date)
-
               Write-Host "Windows ativo - Restante: $($remaining.ToString('dd\:hh\:mm\:ss'))"
           }
-
           Write-Host "As 24 horas terminaram."
-
-              Start-Sleep -Seconds 60
-          }
