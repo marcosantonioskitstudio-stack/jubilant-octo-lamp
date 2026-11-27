@@ -89,21 +89,35 @@ jobs:
           Start-Sleep -Seconds 20
 
           $chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%"
-
-          # Correção: usando Get-Random que funciona perfeitamente no pwsh
           $pw = -join (1..18 | ForEach-Object {
               $index = Get-Random -Maximum $chars.Length
               $chars[$index]
           })
 
           Write-Host "Configurando senha..."
-          $pw | & $ad --set-password
 
-          if ($LASTEXITCODE -ne 0) { throw "Falha ao configurar senha." }
+          # Usa System.Diagnostics.Process para enviar a senha via StandardInput
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = $ad
+          $psi.Arguments = "--set-password"
+          $psi.RedirectStandardInput = $true
+          $psi.UseShellExecute = $false
+          $psi.CreateNoWindow = $true
 
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          $proc.StandardInput.WriteLine($pw)
+          $proc.StandardInput.Flush()
+          $proc.StandardInput.Close()
+          $proc.WaitForExit()
+
+          if ($proc.ExitCode -ne 0) {
+              throw "Falha ao configurar senha. Código de saída: $($proc.ExitCode)"
+          }
+
+          Write-Host "Senha configurada com sucesso."
           Start-Sleep -Seconds 5
-          $id = ""
 
+          $id = ""
           for ($i = 0; $i -lt 15 -and !$id; $i++) {
               $id = (& $ad --get-id | Out-String).Trim()
               if (!$id) {
